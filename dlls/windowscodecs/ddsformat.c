@@ -1409,8 +1409,8 @@ static HRESULT WINAPI DdsDecoder_Dds_GetFrame(IWICDdsDecoder *iface,
     depth = This->info.depth;
     for (i = 0; i < This->info.mip_levels; i++)
     {
-        width_in_blocks = (width + block_width - 1) / block_width;
-        height_in_blocks = (height + block_height - 1) / block_height;
+        width_in_blocks = ((UINT64)width + block_width - 1) / block_width;
+        height_in_blocks = ((UINT64)height + block_height - 1) / block_height;
         size = width_in_blocks * height_in_blocks * bytes_per_block;
 
         if (i < mipLevel)  {
@@ -1421,6 +1421,12 @@ static HRESULT WINAPI DdsDecoder_Dds_GetFrame(IWICDdsDecoder *iface,
             frame_height = height;
             frame_width_in_blocks = width_in_blocks;
             frame_height_in_blocks = height_in_blocks;
+            if (!width || !height || !bytes_per_block ||
+                (UINT64)frame_width_in_blocks * frame_height_in_blocks * bytes_per_block > INT_MAX)
+            {
+                hr = WINCODEC_ERR_BADIMAGE;
+                goto end;
+            }
             frame_size = frame_width_in_blocks * frame_height_in_blocks * bytes_per_block;
             if (arrayIndex == 0) break;
         }
@@ -1445,6 +1451,11 @@ static HRESULT WINAPI DdsDecoder_Dds_GetFrame(IWICDdsDecoder *iface,
     frame_decode->info.pixel_format_bpp = This->info.pixel_format_bpp;
     frame_decode->block_data = malloc(frame_size);
     frame_decode->pixel_data = NULL;
+    if (!frame_decode->block_data)
+    {
+        hr = E_OUTOFMEMORY;
+        goto end;
+    }
     hr = IStream_Seek(This->stream, seek, STREAM_SEEK_SET, NULL);
     if (hr != S_OK) goto end;
     hr = IStream_Read(This->stream, frame_decode->block_data, frame_size, &bytesread);

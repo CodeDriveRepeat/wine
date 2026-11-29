@@ -358,6 +358,20 @@ static HRESULT WINAPI BmpFrameDecode_GetThumbnail(IWICBitmapFrameDecode *iface,
     return WINCODEC_ERR_CODECNOTHUMBNAIL;
 }
 
+/* Compute rows * bytes per row without wrapping; width/height come from the file. */
+static BOOL bmp_calc_datasize(INT width, UINT height, UINT bpp, UINT *bytesperrow, UINT *datasize)
+{
+    UINT64 row, total;
+
+    if (width <= 0 || !height) return FALSE;
+    row = ((((UINT64)width * bpp) + 31) / 32) * 4;
+    total = row * height;
+    if (row > UINT_MAX || total > INT_MAX) return FALSE;
+    *bytesperrow = row;
+    *datasize = total;
+    return TRUE;
+}
+
 static HRESULT BmpFrameDecode_ReadUncompressed(BmpDecoder* This)
 {
     UINT bytesperrow;
@@ -383,8 +397,8 @@ static HRESULT BmpFrameDecode_ReadUncompressed(BmpDecoder* This)
     }
 
     /* row sizes in BMP files must be divisible by 4 bytes */
-    bytesperrow = (((width * This->bitsperpixel)+31)/32)*4;
-    datasize = bytesperrow * height;
+    if (!bmp_calc_datasize(width, height, This->bitsperpixel, &bytesperrow, &datasize))
+        return WINCODEC_ERR_BADIMAGE;
 
     This->imagedata = malloc(datasize);
     if (!This->imagedata) return E_OUTOFMEMORY;
@@ -497,7 +511,7 @@ static HRESULT BmpFrameDecode_ReadRLE8(BmpDecoder* This)
     UINT width, height;
     BYTE rledata[4096];
     UINT datasize, palettesize;
-    DWORD palette[256];
+    DWORD palette[256] = {0};
     UINT x, y;
     DWORD *bgrdata;
     HRESULT hr;
@@ -506,8 +520,12 @@ static HRESULT BmpFrameDecode_ReadRLE8(BmpDecoder* This)
 
     width = This->bih.bV5Width;
     height = abs(This->bih.bV5Height);
-    bytesperrow = width * 4;
-    datasize = bytesperrow * height;
+    if (This->bih.bV5Width <= 0 ||
+        !bmp_calc_datasize(This->bih.bV5Width, height, 32, &bytesperrow, &datasize))
+    {
+        hr = WINCODEC_ERR_BADIMAGE;
+        goto fail;
+    }
     if (This->bih.bV5ClrUsed && This->bih.bV5ClrUsed < 256)
         palettesize = 4 * This->bih.bV5ClrUsed;
     else
@@ -621,7 +639,7 @@ static HRESULT BmpFrameDecode_ReadRLE4(BmpDecoder* This)
     UINT width, height;
     BYTE rledata[4096];
     UINT datasize, palettesize;
-    DWORD palette[16];
+    DWORD palette[16] = {0};
     UINT x, y;
     DWORD *bgrdata;
     HRESULT hr;
@@ -630,8 +648,12 @@ static HRESULT BmpFrameDecode_ReadRLE4(BmpDecoder* This)
 
     width = This->bih.bV5Width;
     height = abs(This->bih.bV5Height);
-    bytesperrow = width * 4;
-    datasize = bytesperrow * height;
+    if (This->bih.bV5Width <= 0 ||
+        !bmp_calc_datasize(This->bih.bV5Width, height, 32, &bytesperrow, &datasize))
+    {
+        hr = WINCODEC_ERR_BADIMAGE;
+        goto fail;
+    }
     if (This->bih.bV5ClrUsed && This->bih.bV5ClrUsed < 16)
         palettesize = 4 * This->bih.bV5ClrUsed;
     else

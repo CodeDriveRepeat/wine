@@ -221,6 +221,12 @@ static inline void pixel_set_trans(DWORD* pixel, BOOL transparent)
     else *pixel |= 0xff000000;
 }
 
+/* width and height come from the file; 4 * width * height must not wrap */
+static BOOL ico_size_ok(UINT width, UINT height)
+{
+    return width && height && (UINT64)width * height * 4 <= INT_MAX;
+}
+
 static HRESULT ReadIcoDib(IStream *stream, IcoFrameDecode *result)
 {
     HRESULT hr;
@@ -244,6 +250,9 @@ static HRESULT ReadIcoDib(IStream *stream, IcoFrameDecode *result)
         if (SUCCEEDED(hr))
         {
             hr = IWICBitmapFrameDecode_GetSize(framedecode, &result->width, &result->height);
+
+            if (SUCCEEDED(hr) && !ico_size_ok(result->width, result->height))
+                hr = WINCODEC_ERR_BADIMAGE;
 
             if (SUCCEEDED(hr))
             {
@@ -412,6 +421,11 @@ static HRESULT ReadIcoPng(IStream *stream, IcoFrameDecode *result)
     hr = IWICBitmapFrameDecode_GetResolution(sourceFrame, &result->dpiX, &result->dpiY);
     if (FAILED(hr))
         goto end;
+    if (!ico_size_ok(result->width, result->height))
+    {
+        hr = WINCODEC_ERR_BADIMAGE;
+        goto end;
+    }
     result->bits = malloc(4 * result->width * result->height);
     if (result->bits == NULL)
     {
