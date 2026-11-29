@@ -1847,11 +1847,19 @@ static DWORD discard_eol( struct request *request, BOOL notify )
     return ERROR_SUCCESS;
 }
 
-static void update_value_from_digit( DWORD *value, char ch )
+/* returns FALSE if the chunk size no longer fits; ~0u is reserved as "size unknown" */
+static BOOL update_value_from_digit( DWORD *value, char ch )
 {
-    if (ch >= '0' && ch <= '9') *value = *value * 16 + ch - '0';
-    else if (ch >= 'a' && ch <= 'f') *value = *value * 16 + ch - 'a' + 10;
-    else if (ch >= 'A' && ch <= 'F') *value = *value * 16 + ch - 'A' + 10;
+    DWORD digit;
+
+    if (ch >= '0' && ch <= '9') digit = ch - '0';
+    else if (ch >= 'a' && ch <= 'f') digit = ch - 'a' + 10;
+    else if (ch >= 'A' && ch <= 'F') digit = ch - 'A' + 10;
+    else return TRUE;
+
+    if (*value > (~0u - 1 - digit) / 16) return FALSE;
+    *value = *value * 16 + digit;
+    return TRUE;
 }
 
 /* read chunk size if already in the read buffer */
@@ -1869,7 +1877,8 @@ static BOOL get_chunk_size( struct request *request )
     for (p = request->read_buf + request->read_pos; p != eol; ++p)
     {
         if (*p == ';' || *p == '\r') break;
-        update_value_from_digit( &chunk_size, *p );
+        /* let start_next_chunk() report the error */
+        if (!update_value_from_digit( &chunk_size, *p )) return TRUE;
     }
 
     request->read_chunked_size = chunk_size;
@@ -1909,7 +1918,11 @@ static DWORD start_next_chunk( struct request *request, BOOL notify )
 
                 return discard_eol( request, notify );
             }
-            update_value_from_digit( &chunk_size, ch );
+            if (!update_value_from_digit( &chunk_size, ch ))
+            {
+                WARN( "chunk size too large\n" );
+                return ERROR_WINHTTP_INVALID_SERVER_RESPONSE;
+            }
             remove_data( request, 1 );
         }
         if ((ret = read_more_data( request, -1, notify ))) return ret;

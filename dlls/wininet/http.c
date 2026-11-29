@@ -2798,6 +2798,14 @@ static DWORD chunked_read(data_stream_t *stream, http_request_t *req, BYTE *buf,
         case CHUNKED_STREAM_STATE_READING_CHUNK_SIZE:
             ch = next_chunked_data_char(chunked_stream);
 
+            /* a chunk size that does not fit would wrap and silently end or desync the body */
+            if(((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'))
+               && chunked_stream->chunk_size > 0x0fffffff) {
+                WARN("chunk size too large\n");
+                chunked_stream->state = CHUNKED_STREAM_STATE_ERROR;
+                continue;
+            }
+
             if(ch >= '0' && ch <= '9') {
                 chunked_stream->chunk_size = chunked_stream->chunk_size * 16 + ch - '0';
             }else if(ch >= 'a' && ch <= 'f') {
