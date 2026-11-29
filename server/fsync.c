@@ -28,6 +28,7 @@
 #include <stdarg.h>
 #include <sys/mman.h>
 #include <stdint.h>
+#include <string.h>
 #ifdef HAVE_SYS_STAT_H
 # include <sys/stat.h>
 #endif
@@ -100,16 +101,17 @@ void fsync_init(void)
     if (!shm_unlink( shm_name ))
         fprintf( stderr, "fsync: warning: a previous shm file %s was not properly removed\n", shm_name );
 
-    shm_fd = shm_open( shm_name, O_RDWR | O_CREAT | O_EXCL, 0644 );
+    /* only the owning user may map the sync objects */
+    shm_fd = shm_open( shm_name, O_RDWR | O_CREAT | O_EXCL, 0600 );
     if (shm_fd == -1)
-        perror( "shm_open" );
+        fatal_error( "fsync: cannot create shm file %s: %s\n", shm_name, strerror( errno ) );
 
     shm_addrs = calloc( 128, sizeof(shm_addrs[0]) );
     shm_addrs_size = 128;
 
     shm_size = FSYNC_SHM_PAGE_SIZE;
     if (ftruncate( shm_fd, shm_size ) == -1)
-        perror( "ftruncate" );
+        fatal_error( "fsync: cannot size shm file %s: %s\n", shm_name, strerror( errno ) );
 
     is_fsync_initialized = 1;
 

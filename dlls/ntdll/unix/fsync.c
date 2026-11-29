@@ -205,9 +205,12 @@ static void *get_shm( unsigned int idx )
     {
         void *addr = mmap( NULL, FSYNC_SHM_PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd,
                            (off_t)entry * FSYNC_SHM_PAGE_SIZE );
-        if (addr == (void *)-1)
+        if (addr == MAP_FAILED)
+        {
             ERR("Failed to map page %d (offset %s).\n", entry,
                  wine_dbgstr_longlong((off_t)entry * FSYNC_SHM_PAGE_SIZE));
+            return NULL;
+        }
 
         TRACE("Mapping page %d at %p.\n", entry, addr);
 
@@ -344,7 +347,7 @@ again:
     if (!cache.type || !cache.shm_idx) return FALSE;
 
     obj->type = cache.type;
-    obj->shm = get_shm( cache.shm_idx );
+    if (!(obj->shm = get_shm( cache.shm_idx ))) return FALSE;
     grab_object( obj );
     if (((int *)obj->shm)[2] < 2 ||
         *(UINT64 *)&cache != __atomic_load_n( (UINT64 *)&fsync_list[entry][idx], __ATOMIC_SEQ_CST ))
@@ -408,7 +411,7 @@ static NTSTATUS get_object( HANDLE handle, struct fsync *obj )
     TRACE("Got shm index %d for handle %p.\n", shm_idx, handle);
 
     obj->type = type;
-    obj->shm = get_shm( shm_idx );
+    if (!(obj->shm = get_shm( shm_idx ))) return STATUS_NO_MEMORY;
     /* get_fsync_idx server request increments shared mem refcount, so not grabbing object here. */
     return ret;
 }
@@ -771,7 +774,7 @@ NTSTATUS fsync_wait_objects( DWORD count, const HANDLE *handles,
         if (idx)
         {
             struct event *apc_event = get_shm( idx );
-            ntdll_get_thread_data()->fsync_apc_futex = &apc_event->signaled;
+            if (apc_event) ntdll_get_thread_data()->fsync_apc_futex = &apc_event->signaled;
         }
     }
 
