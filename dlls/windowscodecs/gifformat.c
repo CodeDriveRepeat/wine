@@ -354,7 +354,10 @@ static HRESULT load_APE_metadata(MetadataHandler *handler, IStream *stream, cons
         if (!subblock_size) break;
 
         if (!data)
+        {
             data = CoTaskMemAlloc(subblock_size + 1);
+            if (!data) return S_OK;
+        }
         else
         {
             BYTE *new_data = CoTaskMemRealloc(data, data_size + subblock_size + 1);
@@ -475,7 +478,10 @@ static HRESULT load_GifComment_metadata(MetadataHandler *handler, IStream *strea
         if (!subblock_size) break;
 
         if (!data)
+        {
             data = CoTaskMemAlloc(subblock_size + 1);
+            if (!data) return S_OK;
+        }
         else
         {
             char *new_data = CoTaskMemRealloc(data, data_size + subblock_size + 1);

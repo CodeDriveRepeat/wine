@@ -503,6 +503,36 @@ static HRESULT tiff_get_decode_info(TIFF *tiff, tiff_decode_info *decode_info)
         decode_info->tile_size = decode_info->tile_height * decode_info->tile_stride;
     }
 
+    /* Tile and strip sizes come from the file. Recompute them in 64 bits and
+     * reject anything that does not fit, including the expanded BGRA buffers
+     * and the per-sample buffer used for planar data. */
+    {
+        UINT64 stride64, size64, samples64 = decode_info->samples ? decode_info->samples : 1;
+
+        if (!decode_info->tile_width || !decode_info->tile_height || !decode_info->frame.bpp)
+        {
+            WARN("invalid tile dimensions %ux%u, bpp %u\n", decode_info->tile_width,
+                 decode_info->tile_height, decode_info->frame.bpp);
+            return E_FAIL;
+        }
+        stride64 = ((UINT64)decode_info->frame.bpp * decode_info->tile_width + 7) / 8;
+        size64 = stride64 * decode_info->tile_height;
+        if (size64 * samples64 > INT_MAX ||
+            (UINT64)decode_info->tile_width * decode_info->tile_height * 4 > INT_MAX)
+        {
+            WARN("tile too large: %ux%u, bpp %u\n", decode_info->tile_width,
+                 decode_info->tile_height, decode_info->frame.bpp);
+            return E_FAIL;
+        }
+        decode_info->tile_stride = stride64;
+        decode_info->tile_size = size64;
+        if (decode_info->tiled)
+        {
+            decode_info->tiles_across = ((UINT64)decode_info->frame.width + decode_info->tile_width - 1) / decode_info->tile_width;
+            decode_info->tiles_along = ((UINT64)decode_info->frame.height + decode_info->tile_height - 1) / decode_info->tile_height;
+        }
+    }
+
     resolution_unit = 0;
     TIFFGetField(tiff, TIFFTAG_RESOLUTIONUNIT, &resolution_unit);
 
