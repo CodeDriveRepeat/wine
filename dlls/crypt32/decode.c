@@ -166,6 +166,8 @@ static BOOL CRYPT_GetLengthIndefinite(const BYTE *pbEncoded, DWORD cbEncoded,
         else
         {
             DWORD out = 0;
+            /* tag byte, initial length byte, and lenLen - 1 further length bytes */
+            UINT64 header = (UINT64)lenLen + 1;
 
             pbEncoded += 2;
             while (--lenLen)
@@ -173,7 +175,8 @@ static BOOL CRYPT_GetLengthIndefinite(const BYTE *pbEncoded, DWORD cbEncoded,
                 out <<= 8;
                 out |= *pbEncoded++;
             }
-            if (out + lenLen + 1 > cbEncoded)
+            /* lenLen is 0 here; compute in 64 bits so a 0xffffffff length cannot wrap */
+            if ((UINT64)out + header > cbEncoded)
             {
                 SetLastError(CRYPT_E_ASN1_EOD);
                 ret = FALSE;
