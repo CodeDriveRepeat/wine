@@ -1098,6 +1098,13 @@ static HRESULT load_IFD_entry(IStream *input, const GUID *vendor, DWORD options,
     value = entry->value;
     SWAP_ULONG(value);
 
+    /* count comes from the file and is multiplied by up to 8 below */
+    if (count > INT_MAX / 8)
+    {
+        WARN("IFD entry count %lu too large\n", count);
+        return WINCODEC_ERR_BADMETADATAHEADER;
+    }
+
     switch (type)
     {
      case IFD_BYTE:
@@ -1115,6 +1122,7 @@ static HRESULT load_IFD_entry(IStream *input, const GUID *vendor, DWORD options,
                 item->value.vt |= VT_VECTOR;
                 item->value.caub.cElems = count;
                 item->value.caub.pElems = CoTaskMemAlloc(count);
+                if (!item->value.caub.pElems) return E_OUTOFMEMORY;
                 memcpy(item->value.caub.pElems, data, count);
             }
             break;
@@ -1158,6 +1166,7 @@ static HRESULT load_IFD_entry(IStream *input, const GUID *vendor, DWORD options,
                 item->value.vt |= VT_VECTOR;
                 item->value.caui.cElems = count;
                 item->value.caui.pElems = CoTaskMemAlloc(count * 2);
+                if (!item->value.caui.pElems) return E_OUTOFMEMORY;
                 memcpy(item->value.caui.pElems, data, count * 2);
                 for (i = 0; i < count; i++)
                     SWAP_USHORT(item->value.caui.pElems[i]);
