@@ -1887,6 +1887,12 @@ void dwrite_cmap_init(struct dwrite_cmap *cmap, IDWriteFontFile *file, unsigned 
         case 4:
             length = table_read_be_word(&table, offset + 2);
             cmap->u.format4.seg_count = count = table_read_be_word(&table, offset + 6) / 2;
+            /* ends, reservedPad, starts, id_delta and id_range_offset must all be in bounds */
+            if (length < 16 + 8 * count || !table_read_ensure(&table, offset, length))
+            {
+                WARN("Invalid format 4 subtable, length %u, seg_count %u.\n", length, count);
+                goto failed;
+            }
             cmap->u.format4.ends = table_read_ensure(&table, offset + 14, count * 2);
             cmap->u.format4.starts = cmap->u.format4.ends + count + 1;
             cmap->u.format4.id_delta = cmap->u.format4.starts + count;
@@ -1910,6 +1916,11 @@ void dwrite_cmap_init(struct dwrite_cmap *cmap, IDWriteFontFile *file, unsigned 
         case 12:
         case 13:
             cmap->u.format12_13.group_count = count = table_read_be_dword(&table, offset + 12);
+            if (count > UINT_MAX / 12)
+            {
+                WARN("Invalid group count %u.\n", count);
+                goto failed;
+            }
             cmap->data = table_read_ensure(&table, offset + 16, count * 3 * 4);
             cmap->get_glyph = format == 12 ? opentype_cmap_format12_get_glyph : opentype_cmap_format13_get_glyph;
             cmap->get_ranges = opentype_cmap_format12_13_get_ranges;
